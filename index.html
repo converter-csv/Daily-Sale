@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TK Sales Summary Converter</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Syne:wght@400;600;700;800&display=swap');
+
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --surface2: #1a1e28;
+    --border: #252a38;
+    --accent: #f0b429;
+    --accent2: #e8734a;
+    --text: #e8eaf0;
+    --muted: #6b7280;
+    --green: #34d399;
+    --red: #f87171;
+    --blue: #60a5fa;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'IBM Plex Mono', monospace;
+    min-height: 100vh;
+  }
+
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .logo { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 19px; color: var(--accent); }
+  .logo span { color: var(--accent2); }
+  .header-sub { font-size: 10px; color: var(--muted); letter-spacing: 2px; text-transform: uppercase; margin-left: auto; }
+
+  .upload-zone { padding: 32px 28px; max-width: 1800px; margin: 0 auto; }
+
+  .upload-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; margin-bottom: 20px; }
+
+  .upload-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 7px;
+    padding: 14px; cursor: pointer; transition: border-color 0.2s; position: relative;
+  }
+  .upload-card:hover { border-color: var(--accent); }
+  .upload-card.loaded { border-color: var(--green); }
+  .upload-card.loaded::after { content:'✓'; position:absolute; top:10px; right:12px; color:var(--green); font-size:13px; font-weight:700; }
+  .upload-card input[type="file"] { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .card-tag { font-size:9px; letter-spacing:2px; text-transform:uppercase; color:var(--accent); font-family:'Syne',sans-serif; font-weight:700; margin-bottom:5px; }
+  .card-title { font-size:13px; font-weight:600; margin-bottom:3px; }
+  .card-desc { font-size:10px; color:var(--muted); line-height:1.5; }
+  .card-filename { font-size:9px; color:var(--green); margin-top:7px; word-break:break-all; }
+
+  .btn-convert {
+    background:var(--accent); color:#000; font-family:'Syne',sans-serif; font-weight:700;
+    font-size:13px; letter-spacing:1px; text-transform:uppercase; border:none; padding:13px 28px;
+    border-radius:6px; cursor:pointer; transition:all 0.2s; width:100%; margin-bottom:8px;
+  }
+  .btn-convert:hover:not(:disabled) { background:#f5c842; }
+  .btn-convert:disabled { background:var(--border); color:var(--muted); cursor:not-allowed; }
+
+  .actions { display:flex; gap:8px; margin-bottom:20px; }
+  .btn-action {
+    background:transparent; color:var(--accent2); font-family:'Syne',sans-serif; font-weight:700;
+    font-size:11px; letter-spacing:1px; text-transform:uppercase; border:1px solid var(--accent2);
+    padding:9px 20px; border-radius:5px; cursor:pointer; transition:all 0.2s; display:none;
+  }
+  .btn-action:hover { background:var(--accent2); color:#fff; }
+  .btn-action.show { display:inline-block; }
+
+  .output-section { max-width: 1800px; margin:0 auto; padding:0 28px 48px; }
+
+  .block { margin-bottom:36px; }
+  .block-title {
+    font-family:'Syne',sans-serif; font-weight:700; font-size:11px; letter-spacing:2px;
+    text-transform:uppercase; color:var(--blue); margin-bottom:10px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .block-title small { color:var(--muted); font-size:10px; font-family:'IBM Plex Mono',monospace; letter-spacing:0; text-transform:none; }
+
+  .status-bar {
+    background:var(--surface2); border:1px solid var(--border); border-radius:6px;
+    padding:10px 14px; margin-bottom:20px; font-size:11px; color:var(--muted);
+    display:flex; align-items:center; gap:10px;
+  }
+  .dot { width:7px; height:7px; border-radius:50%; background:var(--green); flex-shrink:0; animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .table-wrap { overflow-x:auto; border:1px solid var(--border); border-radius:8px; background:var(--surface); }
+
+  table { border-collapse:collapse; font-size:11.5px; }
+
+  /* Sticky first column */
+  th.lbl, td.lbl {
+    position:sticky; left:0; z-index:2;
+    min-width:128px; max-width:128px;
+    padding:8px 12px;
+    text-align:left;
+    white-space:nowrap;
+    border-right:2px solid var(--border);
+  }
+  th.lbl {
+    background:var(--surface2); color:var(--muted);
+    font-size:9px; letter-spacing:1.5px; text-transform:uppercase; font-weight:500;
+    border-bottom:1px solid var(--border);
+  }
+  td.lbl { background:var(--surface2); color:var(--accent); font-weight:600; font-size:11px; border-bottom:1px solid var(--border); }
+  td.lbl.tr { color:var(--accent2); font-weight:700; font-size:12px; background:#181b25; }
+
+  th.ch {
+    background:var(--surface2); border-bottom:1px solid var(--border);
+    padding:7px 10px; text-align:right; white-space:nowrap;
+    font-size:9px; letter-spacing:0.5px; color:var(--muted); font-weight:500;
+    min-width:96px;
+  }
+  th.ch .n { color:var(--text); font-size:10px; font-weight:600; display:block; margin-bottom:2px; letter-spacing:0; }
+  th.ch .t { color:var(--accent); font-size:10px; font-weight:600; }
+  th.ch.gc { background:#181b25; border-left:2px solid var(--border); }
+  th.ch.lo1 { border-top:2px solid #f87171; }
+  th.ch.lo2 { border-top:2px solid #fb923c; }
+  th.ch.lo3 { border-top:2px solid #facc15; }
+
+  td.v {
+    padding:8px 10px; text-align:right; border-bottom:1px solid var(--border);
+    font-variant-numeric:tabular-nums; white-space:nowrap;
+  }
+  td.v.z { color:var(--muted); }
+  td.v.nz { color:var(--text); }
+  td.v.tr { font-weight:700; color:var(--accent2); background:#181b25; }
+  td.v.gc { background:#181b25; border-left:2px solid var(--border); font-weight:600; color:var(--accent); }
+  td.v.gc.tr { color:var(--accent); font-size:12px; }
+
+  tr:hover td.v:not(.tr) { background:rgba(240,180,41,0.045); }
+  tr:hover td.v.gc { background:#181b25; }
+  tr:hover td.lbl:not(.tr) { background:#1e2230; }
+
+  .error-msg { background:rgba(248,113,113,0.08); border:1px solid var(--red); color:var(--red); border-radius:6px; padding:12px 16px; font-size:12px; }
+
+  /* Section headers inside tables */
+  tr.section-hdr td { padding:5px 12px; font-family:'Syne',sans-serif; font-weight:700; font-size:9px; letter-spacing:1.5px; text-transform:uppercase; border-bottom:1px solid var(--border); }
+  td.sec-lbl.dine  { color:var(--blue); background:rgba(96,165,250,0.07); border-left:2px solid var(--blue); }
+  td.sec-lbl.deliv { color:var(--accent2); background:rgba(232,115,74,0.07); border-left:2px solid var(--accent2); }
+
+  /* Sub-total rows */
+  tr.sub-total td { background:#181b25; }
+  td.str { font-weight:600; font-size:11px; }
+  td.str.dine-str { color:var(--blue); }
+  td.str.deliv-str { color:var(--accent2); }
+
+  /* Grand total */
+  tr.grand-total td { background:#181b25; border-top:2px solid var(--border); }
+
+  /* ACC row */
+  tr.acc-row td { padding:3px 10px; background:var(--surface2); border-bottom:1px solid var(--border); }
+  td.acc-lbl { font-size:8px; color:var(--muted); letter-spacing:1px; text-transform:uppercase; }
+  td.acc-cell { text-align:center; }
+  .acc-tag { display:inline-block; background:var(--border); color:var(--muted); border-radius:3px; font-size:8px; padding:1px 4px; margin:0 1px; font-family:'IBM Plex Mono',monospace; }
+
+  /* Card panels (TSLAW / KEE side by side) */
+  .card-panels { display:flex; gap:16px; flex-wrap:wrap; }
+  .card-panel { flex:1; min-width:260px; background:var(--surface); border:1px solid var(--border); border-radius:8px; overflow:hidden; }
+  .panel-title { font-family:'Syne',sans-serif; font-weight:800; font-size:14px; color:var(--text); padding:14px 14px 10px; border-bottom:1px solid var(--border); display:flex; align-items:baseline; justify-content:space-between; }
+  .panel-total { font-size:12px; color:var(--accent); font-weight:600; }
+  .card-panel table { width:100%; border-collapse:collapse; font-size:11.5px; }
+  .card-panel td.lbl { min-width:120px; max-width:none; position:static; border-right:none; }
+  .card-panel td.v { min-width:80px; }
+
+  /* ── PRINT STYLES ─────────────────────────────────────────── */
+  @media print {
+    @page { size: A3 landscape; margin: 10mm 8mm; }
+    body { background:#fff !important; color:#000 !important; font-family: Arial, sans-serif; font-size: 7.5pt; }
+    .header, .upload-zone, .status-bar, .actions, .btn-convert { display:none !important; }
+    .output-section { padding: 0 !important; margin: 0 !important; max-width:none !important; }
+    .block { margin-bottom: 6mm !important; page-break-inside: avoid; }
+    .block-title { display: none !important; }
+    .table-wrap, .card-panels { display:none !important; }
+    .print-only { display:block !important; }
+    .p-table { border-collapse: collapse; width:100%; font-size: 7pt; }
+    .p-table th, .p-table td { border: 0.5pt solid #bbb; padding: 1.2mm 1.5mm; white-space: nowrap; }
+    .p-table th { background: #f0f0f0; font-weight: bold; text-align:center; font-size:6.5pt; }
+    .p-table tr.p-outlet th { background:#e8e8e8; font-size:6.5pt; font-weight:bold; text-align:center; border-bottom:1pt solid #999; }
+    .p-table tr.p-acc td { background:#f7f7f7; font-size:6pt; text-align:center; color:#555; }
+    .p-table tr.p-sec td { background:#e4eef8; font-weight:bold; font-size:6.5pt; letter-spacing:0.5px; color:#1a4a8a; padding: 0.8mm 1.5mm; }
+    .p-table tr.p-data td { text-align:right; }
+    .p-table tr.p-data td:first-child { text-align:left; }
+    .p-table tr.p-data td.p-zero { color:#bbb; }
+    .p-table tr.p-subtotal td { font-weight:bold; background:#eef4fb; text-align:right; border-top:0.75pt solid #999; }
+    .p-table tr.p-subtotal td:first-child { text-align:left; }
+    .p-table tr.p-grand td { font-weight:bold; background:#d0e4f7; text-align:right; border-top:1.5pt solid #555; font-size:7.5pt; }
+    .p-table tr.p-grand td:first-child { text-align:left; }
+    .p-table td.p-gc, .p-table th.p-gc { background:#fffbe6 !important; font-weight:bold; border-left:1.5pt solid #aaa !important; }
+    .p-table tr.p-grand td.p-gc { background:#ffeea0 !important; }
+    .p-card-wrap { display:flex; gap:8mm; }
+    .p-card { flex:1; }
+    .p-card-title { font-weight:bold; font-size:9pt; margin-bottom:1.5mm; border-bottom:1.5pt solid #000; padding-bottom:0.5mm; display:flex; justify-content:space-between; }
+    .p-rank-wrap { display:flex; gap:8mm; align-items:flex-start; }
+    .p-rank-table { border-collapse:collapse; font-size:7.5pt; }
+    .p-rank-table th, .p-rank-table td { border:0.5pt solid #bbb; padding:1mm 2.5mm; white-space:nowrap; }
+    .p-rank-table th { background:#f0f0f0; font-weight:bold; }
+    .p-rank-table tr.p-grand td { font-weight:bold; background:#d0e4f7; border-top:1.5pt solid #555; }
+    .p-rank-table td:last-child { text-align:right; }
+    .p-rank-wrap, .p-rank-table { page-break-inside: avoid; break-inside: avoid; }
+    .print-header { display:flex !important; justify-content:space-between; align-items:baseline; margin-bottom:4mm; border-bottom:2pt solid #000; padding-bottom:2mm; }
+    .print-header .ph-title { font-size:14pt; font-weight:bold; }
+    .print-header .ph-date  { font-size:9pt; color:#333; }
+  }
+  .print-only { display:none; }
+  .print-header { display:none; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="logo">TK <span>Sales</span> Converter</div>
+  <div class="header-sub">Daily Collection Report</div>
+</div>
+
+<div class="upload-zone">
+  <div class="upload-grid">
+    <div class="upload-card" id="card-0">
+      <input type="file" accept=".csv" onchange="loadFile(0,this)">
+      <div class="card-tag">File 1</div>
+      <div class="card-title">THONG KEE</div>
+      <div class="card-desc">TK Kopitiam all locations · Acc 1 & Acc 2 kept as separate columns</div>
+      <div class="card-filename" id="fn-0"></div>
+    </div>
+    <div class="upload-card" id="card-1">
+      <input type="file" accept=".csv" onchange="loadFile(1,this)">
+      <div class="card-tag">File 2</div>
+      <div class="card-title">TK Malaysia</div>
+      <div class="card-desc">Daily Dine · TK Foodie Kepong</div>
+      <div class="card-filename" id="fn-1"></div>
+    </div>
+    <div class="upload-card" id="card-2">
+      <input type="file" accept=".csv" onchange="loadFile(2,this)">
+      <div class="card-tag">File 3</div>
+      <div class="card-title">TK TSLAW</div>
+      <div class="card-desc">TSLAW outlet · Master, Visa, MyDebit, UnionPay · No kiosk</div>
+      <div class="card-filename" id="fn-2"></div>
+    </div>
+    <div class="upload-card" id="card-3">
+      <input type="file" accept=".csv" onchange="loadFile(3,this)">
+      <div class="card-tag">File 4</div>
+      <div class="card-title">Keepresso (Kee)</div>
+      <div class="card-desc">Kee outlet · Master, Visa, MyDebit, UnionPay · No kiosk</div>
+      <div class="card-filename" id="fn-3"></div>
+    </div>
+  </div>
+  <button class="btn-convert" id="btn-convert" onclick="convert()" disabled>Load CSV files to convert</button>
+  <div class="actions">
+    <button class="btn-action" id="btn-export" onclick="exportCSV()">⬇ Export CSV</button>
+    <button class="btn-action" id="btn-print" onclick="window.print()">🖨 Print</button>
+  </div>
+</div>
+
+<div class="output-section" id="output"></div>
+
+<script>
+const fileContents = [null,null,null,null];
+
+function loadFile(idx, input) {
+  const file = input.files[0];
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = e => {
+    fileContents[idx] = e.target.result;
+    document.getElementById('card-'+idx).classList.add('loaded');
+    document.getElementById('fn-'+idx).textContent = file.name;
+    const n = fileContents.filter(Boolean).length;
+    const btn = document.getElementById('btn-convert');
+    btn.disabled = false;
+    btn.textContent = `▶  Convert  (${n}/4 loaded)`;
+  };
+  r.readAsText(file, 'UTF-8');
+}
+
+/* ─── CSV Parser ─────────────────────────────────────────── */
+function parseCSV(text) {
+  return text.replace(/\r/g,'').split('\n').map(line => {
+    const cells = []; let cur='', inQ=false;
+    for (let i=0;i<line.length;i++) {
+      const c=line[i];
+      if (c==='"'){inQ=!inQ;continue;}
+      if (c===','&&!inQ){cells.push(cur.trim());cur='';}
+      else cur+=c;
+    }
+    cells.push(cur.trim());
+    return cells;
+  });
+}
+
+function toNum(s) {
+  if (!s) return 0;
+  const t = s.trim();
+  if (!t||t===' ') return 0;
+  return parseFloat(t.replace(/\(/g,'-').replace(/[),]/g,''))||0;
+}
+
+function fmt(n)  { return n===0 ? '—' : n.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function fmtN(n) { return n.toLocaleString('en-MY',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+
+/* ─── Find outlet header row ─────────────────────────────── */
+function getOutletRow(rows) {
+  for (const r of rows) {
+    const lbl = r[0]?r[0].trim():'';
+    if ((lbl===''||lbl===' ') && r.length>3) {
+      const nonempty = r.slice(1).filter(c=>c&&c.trim()&&c.trim()!==' ');
+      if (nonempty.length>=2) return r;
+    }
+  }
+  return [];
+}
+
+/* ─── Extract "Collected" section ───────────────────────── */
+// Returns { labelKey: number[] } where array index = outlet column index
+function getCollectedSection(rows) {
+  const idx = rows.findIndex(r => r[0]&&r[0].trim().toLowerCase()==='collected');
+  if (idx===-1) return null;
+  const out = {};
+  for (let i=idx+1;i<rows.length;i++) {
+    const r = rows[i];
+    const lbl = r[0]?r[0].trim():'';
+    if (!lbl||lbl===' ') continue;
+    if (lbl.toLowerCase()==='total collected') break;
+    out[lbl] = r.slice(1).map(toNum);
+  }
+  return out;
+}
+
+/* ─── Extract "Payments" section ────────────────────────── */
+function getPaymentsSection(rows) {
+  const idx = rows.findIndex(r => r[0]&&r[0].trim().toLowerCase()==='payments');
+  if (idx===-1) return null;
+  const out = {};
+  for (let i=idx+1;i<rows.length;i++) {
+    const r = rows[i];
+    const lbl = r[0]?r[0].trim():'';
+    if (!lbl||lbl===' ') continue;
+    const ll = lbl.toLowerCase();
+    if (ll==='total collected'||ll==='refunds'||ll==='collected') break;
+    out[lbl] = r.slice(1).map(toNum);
+  }
+  return out;
+}
+
+/* ─── Parse regular file (THONG KEE / TK Malaysia) ─────── */
+// Each CSV column = one outlet (Acc 1 and Acc 2 kept separate)
+function parseRegular(text) {
+  const rows = parseCSV(text);
+  if (rows[0]&&rows[0][0]) rows[0][0]=rows[0][0].replace(/^\uFEFF/,'');
+
+  const dateRow = rows.find(r=>r[0]&&r[0].includes('Report Date'));
+  const reportDate = dateRow?dateRow[1]:'';
+
+  const outletRow = getOutletRow(rows);
+  const outletNames = outletRow.slice(1);
+
+  // Prefer "Collected" section, fall back to "Payments"
+  const section = getCollectedSection(rows) || getPaymentsSection(rows) || {};
+
+  const totalRow = rows.find(r=>r[0]&&r[0].trim()==='Total Collected');
+  const totals = totalRow ? totalRow.slice(1).map(toNum) : [];
+
+  // Helper: get value at column i for a given label
+  const getExact = (lbl, i) => {
+    const key = Object.keys(section).find(k=>k.toLowerCase().trim()===lbl.toLowerCase().trim());
+    return key ? (section[key][i]||0) : 0;
+  };
+  const getContains = (sub, i) =>
+    Object.entries(section)
+      .filter(([k])=>k.toLowerCase().includes(sub.toLowerCase()))
+      .reduce((s,[,v])=>s+(v[i]||0),0);
+
+  const cols = [];
+  for (let i=0;i<outletNames.length;i++) {
+    const raw = outletNames[i];
+    if (!raw||raw.trim()===''||raw.trim()==='zTest Account') continue;
+    const total = totals[i]||0;
+
+    // Build short readable name
+    let name = raw
+      .replace(/TK Kopitiam - /i,'')
+      .replace(/TK Kopitiam- /i,'')
+      .replace(/TK Foodie /i,'Foodie ')
+      .replace(/Daily Dine Cuisine/i,'Daily Dine');
+    // Mark Acc 2 — normalise both "- Acc 2" and "(Acc 2)" forms
+    name = name.replace(/\s*-\s*Acc 2\b/i,' (Acc 2)').replace(/\s*\(Acc 2\)/i,' (Acc 2)');
+
+    const cash        = getExact('Cash', i);
+    const kiosk       = getContains('Foodtale Kiosk', i) + getContains('GHL', i);
+    const duitnow     = getContains('DuitNow', i);
+    const foodpanda   = getContains('FoodPanda', i) || getContains('Food Panda', i);
+    const grabfood    = getContains('GrabFood', i);
+    const shopeefood  = getContains('ShopeeFood', i);
+    const foodtalepay = getExact('Foodtale Pay', i);
+
+    if (total===0 && cash===0 && duitnow===0) continue; // skip blank cols
+
+    cols.push({ name, cash, kiosk, duitnow, foodpanda, grabfood, shopeefood, foodtalepay, total });
+  }
+  return { cols, reportDate };
+}
+
+/* ─── Parse card file (TSLAW / Kee) ────────────────────── */
+function parseCard(text) {
+  const rows = parseCSV(text);
+  if (rows[0]&&rows[0][0]) rows[0][0]=rows[0][0].replace(/^\uFEFF/,'');
+
+  // Card files have no "Report Date" label — date is in the same blank-label row as the date value
+  const dateRow = rows.find(r=>r[0]&&r[0].trim()==='Report Date');
+  const dateRow2 = !dateRow ? rows.find(r=>(!r[0]||!r[0].trim())&&r[1]&&/\d+\/\d+\/\d+/.test(r[1].trim())) : null;
+  const reportDate = dateRow?dateRow[1]:(dateRow2?dateRow2[1]:'');
+
+  // Get name from Business Name row
+  const bizRow = rows.find(r=>r[0]&&r[0].trim()==='Business Name');
+  let outletName = bizRow?bizRow[1].trim():'';
+  // Shorten known names
+  outletName = outletName
+    .replace(/Keepresso Sdn Bhd/i,'KEE')
+    .replace(/TK TSLAW/i,'TSLAW')
+    || outletName || 'Outlet';
+
+  const pymts = getPaymentsSection(rows)||{};
+
+  const totalRow = rows.find(r=>r[0]&&r[0].trim()==='Total Collected');
+  // If no Total Collected row, sum all payment values
+  const total = totalRow
+    ? toNum(totalRow[1])
+    : Object.values(pymts).reduce((s,v)=>s+(v[0]||0),0);
+
+  const getExact = (labels) => {
+    for (const lbl of labels) {
+      const key = Object.keys(pymts).find(k=>k.toLowerCase().trim()===lbl.toLowerCase().trim());
+      if (key) return pymts[key][0]||0;
+    }
+    return 0;
+  };
+  const getContains = (sub) =>
+    Object.entries(pymts).filter(([k])=>k.toLowerCase().includes(sub.toLowerCase())).reduce((s,[,v])=>s+(v[0]||0),0);
+
+  return {
+    reportDate,
+    cols: [{
+      name:        outletName,
+      cash:        getExact(['Cash']),
+      master:      getExact(['Credit Card - Master']),
+      visa:        getExact(['Credit Card - Visa']),
+      mydebit:     getExact(['MyDebit']),
+      unionpay:    getExact(['Credit Card - UnionPay','UnionPay']),
+      duitnow:     getContains('DuitNow'),
+      foodpanda:   getContains('FoodPanda')||getContains('Food Panda'),
+      grabfood:    getContains('GrabFood'),
+      shopeefood:  getContains('ShopeeFood'),
+      foodtalepay: getExact(['Foodtale Pay']),
+      total
+    }]
+  };
+}
+
+/* ─── Helpers ────────────────────────────────────────────── */
+// Group regular cols into outlet objects: { name, acc1, acc2 }
+// where acc1/acc2 each have cash/kiosk/duitnow/foodpanda/grabfood/shopeefood/foodtalepay/total
+function groupOutlets(cols) {
+  const map = {};
+  const order = [];
+  for (const col of cols) {
+    const isAcc2 = /\(acc 2\)/i.test(col.name);
+    const base = col.name.replace(/\s*\(acc 2\)/i,'').trim();
+    if (!map[base]) { map[base] = {name:base, acc1:null, acc2:null}; order.push(base); }
+    if (isAcc2) map[base].acc2 = col; else map[base].acc1 = col;
+  }
+  return order.map(k=>map[k]);
+}
+
+function outletTotal(o) {
+  const a1 = o.acc1||{total:0}; const a2 = o.acc2||{total:0};
+  return a1.total + a2.total;
+}
+function outletField(o, key) {
+  return ((o.acc1||{})[key]||0) + ((o.acc2||{})[key]||0);
+}
+
+/* ─── Build BAR / FOODIE table ───────────────────────────── */
+function buildRegularTable(outlets, dineKeys, delivKeys) {
+  if (!outlets.length) return '';
+
+  // Expand to per-acc columns
+  const accs = [];
+  outlets.forEach(o => {
+    if (o.acc1) accs.push({outlet:o.name, label:'1', col:o.acc1});
+    if (o.acc2) accs.push({outlet:o.name, label:'2', col:o.acc2});
+  });
+
+  const dineT  = c => dineKeys.reduce((s,{key})=>s+(c[key]||0),0);
+  const delivT = c => delivKeys.reduce((s,{key})=>s+(c[key]||0),0);
+
+  const gk = {};
+  [...dineKeys,...delivKeys].forEach(({key})=>{
+    gk[key] = accs.reduce((s,a)=>s+(a.col[key]||0),0);
+  });
+  const grandDine  = accs.reduce((s,a)=>s+dineT(a.col),0);
+  const grandDeliv = accs.reduce((s,a)=>s+delivT(a.col),0);
+  const grandTotal = outlets.reduce((s,o)=>s+outletTotal(o),0);
+  const totalCols  = accs.length + 1;
+
+  let h = '<div class="table-wrap"><table><thead>';
+  // Outlet header row — span acc cols
+  h += '<tr><th class="lbl"></th>';
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    h += `<th class="ch" colspan="${span}"><span class="n">${o.name}</span><span class="t">RM ${fmtN(outletTotal(o))}</span></th>`;
+  });
+  h += `<th class="ch gc"><span class="n">TOTAL</span><span class="t">RM ${fmtN(grandTotal)}</span></th></tr>`;
+  // ACC sub-header
+  h += '<tr class="acc-row"><td class="lbl acc-lbl">ACC</td>';
+  accs.forEach(a => { h += `<td class="v acc-cell"><span class="acc-tag">${a.label}</span></td>`; });
+  h += '<td class="v gc acc-cell"></td></tr>';
+  h += '</thead><tbody>';
+
+  // DINE IN
+  h += `<tr class="section-hdr"><td class="lbl sec-lbl dine">DINE IN</td><td colspan="${totalCols}"></td></tr>`;
+  dineKeys.forEach(({key,label}) => {
+    h += `<tr><td class="lbl">${label}</td>`;
+    accs.forEach(a => { const v=a.col[key]||0; h += `<td class="v ${v===0?'z':'nz'}">${fmt(v)}</td>`; });
+    h += `<td class="v gc ${gk[key]===0?'z':'nz'}">${fmt(gk[key])}</td></tr>`;
+  });
+  // Total Dine In — combined per outlet
+  h += '<tr class="sub-total"><td class="lbl str dine-str">Total Dine In</td>';
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    const v = (o.acc1?dineT(o.acc1):0)+(o.acc2?dineT(o.acc2):0);
+    h += `<td class="v str" colspan="${span}" style="text-align:center">${fmtN(v)}</td>`;
+  });
+  h += `<td class="v gc str">${fmtN(grandDine)}</td></tr>`;
+
+  // DELIVERY
+  h += `<tr class="section-hdr"><td class="lbl sec-lbl deliv">DELIVERY</td><td colspan="${totalCols}"></td></tr>`;
+  delivKeys.forEach(({key,label}) => {
+    h += `<tr><td class="lbl">${label}</td>`;
+    accs.forEach(a => { const v=a.col[key]||0; h += `<td class="v ${v===0?'z':'nz'}">${fmt(v)}</td>`; });
+    h += `<td class="v gc ${gk[key]===0?'z':'nz'}">${fmt(gk[key])}</td></tr>`;
+  });
+  // Total Delivery — combined per outlet
+  h += '<tr class="sub-total"><td class="lbl str deliv-str">Total Delivery</td>';
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    const v = (o.acc1?delivT(o.acc1):0)+(o.acc2?delivT(o.acc2):0);
+    h += `<td class="v str" colspan="${span}" style="text-align:center">${fmtN(v)}</td>`;
+  });
+  h += `<td class="v gc str">${fmtN(grandDeliv)}</td></tr>`;
+
+  // Total Sales — combined per outlet
+  h += '<tr class="grand-total"><td class="lbl tr">Total Sales</td>';
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    h += `<td class="v tr" colspan="${span}" style="text-align:center">${fmtN(outletTotal(o))}</td>`;
+  });
+  h += `<td class="v gc tr">${fmtN(grandTotal)}</td></tr>`;
+
+  h += '</tbody></table></div>';
+  return h;
+}
+
+/* ─── Build TSLAW / KEE side-by-side panel ───────────────── */
+function buildCardPanel(cardCols) {
+  if (!cardCols.length) return '';
+
+  const dineKeys  = ['cash','master','visa','mydebit','unionpay','duitnow'];
+  const delivKeys = ['foodpanda','grabfood','shopeefood','foodtalepay'];
+  const dineLabels  = {cash:'Cash',master:'Master',visa:'Visa',mydebit:'MyDebit',unionpay:'UnionPay',duitnow:'DuitNow'};
+  const delivLabels = {foodpanda:'FoodPanda',grabfood:'GrabFood',shopeefood:'ShopeeFood',foodtalepay:'FoodTale Pay'};
+
+  const col = (c, keys, labels) => {
+    const dine  = dineKeys.reduce((s,k)=>s+(c[k]||0),0);
+    const deliv = delivKeys.reduce((s,k)=>s+(c[k]||0),0);
+    let rows = '';
+    keys.forEach(k=>{
+      const v=c[k]||0;
+      rows += `<tr><td class="lbl">${labels[k]}</td><td class="v ${v===0?'z':'nz'}">${fmt(v)}</td></tr>`;
+    });
+    return { rows, dine, deliv };
+  };
+
+  let h = '<div class="card-panels">';
+  cardCols.forEach(c=>{
+    const { rows: dineRows, dine } = col(c, dineKeys, dineLabels);
+    const { rows: delivRows, deliv } = col(c, delivKeys, delivLabels);
+    const total = c.total;
+    h += `
+    <div class="card-panel">
+      <div class="panel-title">${c.name}<span class="panel-total">RM ${fmtN(total)}</span></div>
+      <table>
+        <tr class="section-hdr"><td class="lbl sec-lbl dine" colspan="2">DINE IN</td></tr>
+        ${dineRows}
+        <tr class="sub-total"><td class="lbl str dine-str">Total Dine In</td><td class="v str">${fmtN(dine)}</td></tr>
+        <tr class="section-hdr"><td class="lbl sec-lbl deliv" colspan="2">DELIVERY</td></tr>
+        ${delivRows}
+        <tr class="sub-total"><td class="lbl str deliv-str">Total Delivery</td><td class="v str">${fmtN(deliv)}</td></tr>
+        <tr class="grand-total"><td class="lbl tr">Total Sales</td><td class="v tr">${fmtN(total)}</td></tr>
+      </table>
+    </div>`;
+  });
+  h += '</div>';
+  return h;
+}
+
+/* ─── Build Sales Ranking ────────────────────────────────── */
+function buildRanking(regularCols, cardCols) {
+  const totals = {};
+  const grouped = groupOutlets(regularCols);
+  grouped.forEach(o=>{
+    const t = outletTotal(o);
+    if (t<=0) return;
+    // Merge Daily Dine → Setapak, TK Foodie Kepong → Kepong
+    let key = o.name;
+    if (/daily dine/i.test(key))        key = 'Setapak';
+    else if (/foodie kepong/i.test(key)) key = 'Kepong';
+    totals[key] = (totals[key]||0) + t;
+  });
+  cardCols.forEach(c=>{ if (c.total>0) totals[c.name]=(totals[c.name]||0)+c.total; });
+
+  const ranked = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+  const grand  = ranked.reduce((s,[,v])=>s+v,0);
+
+  let h = '<div class="table-wrap"><table><thead><tr>';
+  h += '<th class="lbl" style="min-width:30px">#</th>';
+  h += '<th class="lbl" style="min-width:160px">Outlet</th>';
+  h += '<th class="ch gc">Sales (RM)</th>';
+  h += '</tr></thead><tbody>';
+  ranked.forEach(([name,val],i)=>{
+    h += `<tr>
+      <td class="lbl" style="color:var(--muted);font-size:10px">${i+1}</td>
+      <td class="lbl">${name}</td>
+      <td class="v gc nz">${fmtN(val)}</td>
+    </tr>`;
+  });
+  h += `<tr class="grand-total">
+    <td class="lbl tr" colspan="2">Grand Total</td>
+    <td class="v gc tr">${fmtN(grand)}</td>
+  </tr>`;
+  h += '</tbody></table></div>';
+  return h;
+}
+
+
+/* ─── Build Print-only HTML ──────────────────────────────── */
+function buildPrintRegularTable(outlets, dineKeys, delivKeys, sectionLabel) {
+  if (!outlets.length) return '';
+  // Expand outlets to per-acc columns
+  const accs = [];
+  outlets.forEach(o => {
+    if (o.acc1) accs.push({outlet: o.name, acc: 'ACC 1', col: o.acc1});
+    if (o.acc2) accs.push({outlet: o.name, acc: 'ACC 2', col: o.acc2});
+  });
+
+  const dineT  = c => dineKeys.reduce((s,{key})=>s+(c[key]||0), 0);
+  const delivT = c => delivKeys.reduce((s,{key})=>s+(c[key]||0), 0);
+  const allKeys = [...dineKeys, ...delivKeys];
+
+  // Grand totals per key + subtotals
+  const gk = {};
+  allKeys.forEach(({key}) => { gk[key] = accs.reduce((s,a)=>s+(a.col[key]||0), 0); });
+  const gDine  = accs.reduce((s,a)=>s+dineT(a.col), 0);
+  const gDeliv = accs.reduce((s,a)=>s+delivT(a.col), 0);
+  const gTotal = accs.reduce((s,a)=>s+a.col.total, 0);
+
+  // Per-outlet (acc1+acc2) total row
+  const outletTotals = {};
+  outlets.forEach(o => { outletTotals[o.name] = outletTotal(o); });
+
+  let h = '<table class="p-table"><thead>';
+  // Row 1: outlet names (spanning acc1+acc2)
+  h += '<tr class="p-outlet"><th style="text-align:left">'+sectionLabel+'</th>';
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    h += `<th colspan="${span}">${o.name}</th>`;
+  });
+  h += '<th class="p-gc">TOTAL</th></tr>';
+  // Row 2: ACC sub-headers
+  h += '<tr class="p-acc"><td></td>';
+  accs.forEach(a => { h += `<td>${a.acc}</td>`; });
+  h += '<td class="p-gc"></td></tr>';
+  h += '</thead><tbody>';
+
+  // DINE IN section
+  h += `<tr class="p-sec"><td colspan="${accs.length+2}">DINE IN</td></tr>`;
+  dineKeys.forEach(({key,label}) => {
+    h += `<tr class="p-data"><td>${label}</td>`;
+    accs.forEach(a => { const v=a.col[key]||0; h += `<td class="${v===0?'p-zero':''}">${fmt(v)}</td>`; });
+    h += `<td class="p-gc ${gk[key]===0?'p-zero':''}">${fmt(gk[key])}</td></tr>`;
+  });
+  // TOTAL DINE IN — combined per outlet (acc1+acc2), spanning 2 cols if both exist
+  h += `<tr class="p-subtotal"><td>Total Dine In</td>`;
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    const v = (o.acc1?dineT(o.acc1):0)+(o.acc2?dineT(o.acc2):0);
+    h += `<td colspan="${span}" style="text-align:center">${fmtN(v)}</td>`;
+  });
+  h += `<td class="p-gc">${fmtN(gDine)}</td></tr>`;
+
+  // DELIVERY section
+  h += `<tr class="p-sec"><td colspan="${accs.length+2}">DELIVERY</td></tr>`;
+  delivKeys.forEach(({key,label}) => {
+    h += `<tr class="p-data"><td>${label}</td>`;
+    accs.forEach(a => { const v=a.col[key]||0; h += `<td class="${v===0?'p-zero':''}">${fmt(v)}</td>`; });
+    h += `<td class="p-gc ${gk[key]===0?'p-zero':''}">${fmt(gk[key])}</td></tr>`;
+  });
+  // TOTAL DELIVERY — combined per outlet
+  h += `<tr class="p-subtotal"><td>Total Delivery</td>`;
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    const v = (o.acc1?delivT(o.acc1):0)+(o.acc2?delivT(o.acc2):0);
+    h += `<td colspan="${span}" style="text-align:center">${fmtN(v)}</td>`;
+  });
+  h += `<td class="p-gc">${fmtN(gDeliv)}</td></tr>`;
+
+  // TOTAL SALES per ACC (keep per-acc for detail)
+  h += `<tr class="p-grand"><td>Total Sales (Acc)</td>`;
+  accs.forEach(a => { h += `<td>${fmtN(a.col.total)}</td>`; });
+  h += `<td class="p-gc">${fmtN(gTotal)}</td></tr>`;
+
+  // TOTAL BAR/FOODIE combined (acc1+acc2 per outlet)
+  h += `<tr class="p-grand" style="border-top:1.5pt solid #333"><td>Total ${sectionLabel} (A1+A2)</td>`;
+  outlets.forEach(o => {
+    const span = (o.acc1?1:0)+(o.acc2?1:0);
+    h += `<td colspan="${span}" style="text-align:center;font-weight:bold">${fmtN(outletTotal(o))}</td>`;
+  });
+  h += `<td class="p-gc">${fmtN(gTotal)}</td></tr>`;
+
+  h += '</tbody></table>';
+  return h;
+}
+
+function buildPrintCardPanel(cardCols) {
+  if (!cardCols.length) return '';
+  const dineKeys  = ['cash','master','visa','mydebit','unionpay','duitnow'];
+  const delivKeys = ['foodpanda','grabfood','shopeefood','foodtalepay'];
+  const labels = {cash:'Cash',master:'Credit Card - Master',visa:'Credit Card - Visa',mydebit:'MyDebit',unionpay:'Union Pay',duitnow:'DuitNowQR',foodpanda:'FoodPanda',grabfood:'GrabFood | Delivery',shopeefood:'ShopeeFood | Delivery',foodtalepay:'Thong Kee Apps'};
+
+  let h = '<div class="p-card-wrap">';
+  cardCols.forEach(c => {
+    const dine  = dineKeys.reduce((s,k)=>s+(c[k]||0),0);
+    const deliv = delivKeys.reduce((s,k)=>s+(c[k]||0),0);
+    h += `<div class="p-card">
+      <div class="p-card-title">${c.name} <span style="font-size:8pt;color:#555">RM ${fmtN(c.total)}</span></div>
+      <table class="p-table">
+        <tr class="p-sec"><td colspan="2">DINE IN</td></tr>`;
+    dineKeys.forEach(k => {
+      const v=c[k]||0;
+      h += `<tr class="p-data"><td>${labels[k]}</td><td class="${v===0?'p-zero':''}">${fmt(v)}</td></tr>`;
+    });
+    h += `<tr class="p-subtotal"><td>Total Dine In</td><td>${fmtN(dine)}</td></tr>
+        <tr class="p-sec"><td colspan="2">DELIVERY</td></tr>`;
+    delivKeys.forEach(k => {
+      const v=c[k]||0;
+      h += `<tr class="p-data"><td>${labels[k]}</td><td class="${v===0?'p-zero':''}">${fmt(v)}</td></tr>`;
+    });
+    h += `<tr class="p-subtotal"><td>Total Delivery</td><td>${fmtN(deliv)}</td></tr>
+        <tr class="p-grand"><td>Total Sales</td><td>${fmtN(c.total)}</td></tr>
+      </table>
+    </div>`;
+  });
+  h += '</div>';
+  return h;
+}
+
+function buildPrintRanking(regularCols, cardCols) {
+  const totals = {};
+  groupOutlets(regularCols).forEach(o => {
+    const t = outletTotal(o); if (t<=0) return;
+    let key = o.name;
+    if (/daily dine/i.test(key))         key = 'Setapak';
+    else if (/foodie kepong/i.test(key)) key = 'Kepong';
+    totals[key] = (totals[key]||0) + t;
+  });
+  cardCols.forEach(c => { if (c.total>0) totals[c.name]=(totals[c.name]||0)+c.total; });
+  // Include zero-sales outlets (Puchong)
+  groupOutlets(regularCols).forEach(o => {
+    if (!(o.name in totals) && !/daily dine|foodie kepong/i.test(o.name)) totals[o.name] = 0;
+  });
+
+  const ranked = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+  const grand  = ranked.reduce((s,[,v])=>s+v, 0);
+
+  let h = '<table class="p-rank-table"><thead><tr><th>No</th><th>Outlet</th><th>Sales Amount</th></tr></thead><tbody>';
+  ranked.forEach(([name,val],i) => {
+    h += `<tr><td style="text-align:center">${i+1}</td><td>${name}</td><td>${val===0?' - ':fmtN(val)}</td></tr>`;
+  });
+  h += `<tr class="p-grand"><td colspan="2"></td><td>${fmtN(grand)}</td></tr>`;
+  h += '</tbody></table>';
+  return h;
+}
+
+function buildPrintHTML(regularCols, cardCols, reportDate) {
+  const barCols    = regularCols.filter(c=> !/foodie|daily dine/i.test(c.name));
+  const foodieCols = regularCols.filter(c=>  /foodie|daily dine/i.test(c.name));
+  const barOutlets    = groupOutlets(barCols);
+  const foodieOutlets = groupOutlets(foodieCols);
+  const dineKeys  = [{key:'cash',label:'Cash'},{key:'kiosk',label:'Kiosk'},{key:'duitnow',label:'DuitNow ( eWallet )'}];
+  const delivKeys = [{key:'foodpanda',label:'FoodPanda'},{key:'grabfood',label:'GrabFood Delivery'},{key:'shopeefood',label:'ShopeeFood Delivery'},{key:'foodtalepay',label:'TK App'}];
+
+  let h = `<div class="print-only">
+    <div class="print-header">
+      <span class="ph-title">DAILY SALES ${reportDate||''}</span>
+    </div>`;
+
+  if (barOutlets.length)    h += buildPrintRegularTable(barOutlets,    dineKeys, delivKeys, 'BAR');
+  if (foodieOutlets.length) h += '<br>' + buildPrintRegularTable(foodieOutlets, dineKeys, delivKeys, 'FOODIE');
+
+  h += '<br>';
+  if (cardCols.length) h += buildPrintCardPanel(cardCols);
+
+  h += '<div style="page-break-inside:avoid;break-inside:avoid;margin-top:4mm"><div style="font-weight:bold;font-size:8pt;margin-bottom:1mm">SALES RANKING (VALUE)</div>' + buildPrintRanking(regularCols, cardCols) + '</div>';
+
+  h += '</div>';
+  return h;
+}
+
+let allData = null;
+
+function convert() {
+  const out = document.getElementById('output');
+  out.innerHTML = '';
+
+  try {
+    let reportDate = '';
+    const regularCols = [], cardCols = [];
+
+    for (let i=0;i<4;i++) {
+      if (!fileContents[i]) continue;
+      if (i===0||i===1) {
+        const r = parseRegular(fileContents[i]);
+        if (r.reportDate) reportDate = r.reportDate;
+        regularCols.push(...r.cols);
+      } else {
+        const r = parseCard(fileContents[i]);
+        if (r.reportDate) reportDate = r.reportDate;
+        cardCols.push(...r.cols);
+      }
+    }
+
+    allData = { regularCols, cardCols, reportDate };
+
+    // Separate BAR (Thong Kee) vs FOODIE (TK Malaysia) outlets
+    const barCols    = regularCols.filter(c=> !/foodie|daily dine/i.test(c.name));
+    const foodieCols = regularCols.filter(c=>  /foodie|daily dine/i.test(c.name));
+
+    const barOutlets    = groupOutlets(barCols);
+    const foodieOutlets = groupOutlets(foodieCols);
+
+    const barDine  = [{key:'cash',label:'Cash'},{key:'kiosk',label:'Kiosk'},{key:'duitnow',label:'DuitNow'}];
+    const barDeliv = [{key:'foodpanda',label:'FoodPanda'},{key:'grabfood',label:'GrabFood'},{key:'shopeefood',label:'ShopeeFood'},{key:'foodtalepay',label:'FoodTale Pay'}];
+
+    let html = `<div class="status-bar"><div class="dot"></div>
+      <span>Report Date: <strong>${reportDate||'N/A'}</strong> &nbsp;·&nbsp;
+      ${barOutlets.length} BAR outlets · ${foodieOutlets.length} FOODIE outlets · ${cardCols.length} card outlets</span>
+    </div>`;
+
+    if (barOutlets.length>0) {
+      html += `<div class="block">
+        <div class="block-title">BAR · TK Kopitiam
+          <small>Kiosk = Foodtale Kiosk + GHL &nbsp;·&nbsp; Acc 1 + Acc 2 shown combined</small>
+        </div>
+        ${buildRegularTable(barOutlets, barDine, barDeliv)}
+      </div>`;
+    }
+
+    if (foodieOutlets.length>0) {
+      html += `<div class="block">
+        <div class="block-title">FOODIE · TK Malaysia
+          <small>Daily Dine · TK Foodie Kepong</small>
+        </div>
+        ${buildRegularTable(foodieOutlets, barDine, barDeliv)}
+      </div>`;
+    }
+
+    if (cardCols.length>0) {
+      html += `<div class="block">
+        <div class="block-title">TSLAW · KEE
+          <small>Card outlets — Master, Visa, MyDebit, UnionPay</small>
+        </div>
+        ${buildCardPanel(cardCols)}
+      </div>`;
+    }
+
+    if (regularCols.length>0 || cardCols.length>0) {
+      html += `<div class="block">
+        <div class="block-title">Sales Ranking</div>
+        ${buildRanking(regularCols, cardCols)}
+      </div>`;
+    }
+
+    html += buildPrintHTML(regularCols, cardCols, reportDate);
+    out.innerHTML = html;
+    document.getElementById('btn-export').classList.add('show');
+    document.getElementById('btn-print').classList.add('show');
+
+  } catch(err) {
+    out.innerHTML = `<div class="error-msg">Error: ${err.message}<br><pre style="font-size:10px;margin-top:8px;white-space:pre-wrap">${err.stack}</pre></div>`;
+    console.error(err);
+  }
+}
+
+function exportCSV() {
+  if (!allData) return;
+  const { regularCols, cardCols, reportDate } = allData;
+
+  const barCols    = regularCols.filter(c=> !/foodie|daily dine/i.test(c.name));
+  const foodieCols = regularCols.filter(c=>  /foodie|daily dine/i.test(c.name));
+  const barOutlets    = groupOutlets(barCols);
+  const foodieOutlets = groupOutlets(foodieCols);
+
+  const writeRegular = (outlets, title) => {
+    if (!outlets.length) return '';
+    const dineKeys  = [{key:'cash',label:'Cash'},{key:'kiosk',label:'Kiosk'},{key:'duitnow',label:'DuitNow'}];
+    const delivKeys = [{key:'foodpanda',label:'FoodPanda'},{key:'grabfood',label:'GrabFood'},{key:'shopeefood',label:'ShopeeFood'},{key:'foodtalepay',label:'FoodTale Pay'}];
+    let s = `${title}\n`;
+    s += ',' + outlets.map(o=>'"'+o.name+'"').join(',') + ',TOTAL\n';
+    s += 'DINE IN\n';
+    dineKeys.forEach(({key,label})=>{
+      const vals = outlets.map(o=>outletField(o,key).toFixed(2));
+      const tot  = outlets.reduce((a,o)=>a+outletField(o,key),0);
+      s += `${label},${vals.join(',')},${tot.toFixed(2)}\n`;
+    });
+    const totDine = outlets.map(o=>dineKeys.reduce((a,{key})=>a+outletField(o,key),0));
+    s += `Total Dine In,${totDine.map(v=>v.toFixed(2)).join(',')},${totDine.reduce((a,v)=>a+v,0).toFixed(2)}\n`;
+    s += 'DELIVERY\n';
+    delivKeys.forEach(({key,label})=>{
+      const vals = outlets.map(o=>outletField(o,key).toFixed(2));
+      const tot  = outlets.reduce((a,o)=>a+outletField(o,key),0);
+      s += `${label},${vals.join(',')},${tot.toFixed(2)}\n`;
+    });
+    const totDeliv = outlets.map(o=>delivKeys.reduce((a,{key})=>a+outletField(o,key),0));
+    s += `Total Delivery,${totDeliv.map(v=>v.toFixed(2)).join(',')},${totDeliv.reduce((a,v)=>a+v,0).toFixed(2)}\n`;
+    const totSales = outlets.map(o=>outletTotal(o));
+    s += `Total Sales,${totSales.map(v=>v.toFixed(2)).join(',')},${totSales.reduce((a,v)=>a+v,0).toFixed(2)}\n\n`;
+    return s;
+  };
+
+  const writeCard = (cols) => {
+    if (!cols.length) return '';
+    const dineKeys  = ['cash','master','visa','mydebit','unionpay','duitnow'];
+    const dineLabels = {cash:'Cash',master:'Master',visa:'Visa',mydebit:'MyDebit',unionpay:'UnionPay',duitnow:'DuitNow'};
+    const delivKeys  = ['foodpanda','grabfood','shopeefood','foodtalepay'];
+    const delivLabels = {foodpanda:'FoodPanda',grabfood:'GrabFood',shopeefood:'ShopeeFood',foodtalepay:'FoodTale Pay'};
+    let s = 'TSLAW & KEE\n,' + cols.map(c=>'"'+c.name+'"').join(',') + '\nDINE IN\n';
+    dineKeys.forEach(k=>{ s += `${dineLabels[k]},${cols.map(c=>(c[k]||0).toFixed(2)).join(',')}\n`; });
+    s += `Total Dine In,${cols.map(c=>dineKeys.reduce((a,k)=>a+(c[k]||0),0).toFixed(2)).join(',')}\nDELIVERY\n`;
+    delivKeys.forEach(k=>{ s += `${delivLabels[k]},${cols.map(c=>(c[k]||0).toFixed(2)).join(',')}\n`; });
+    s += `Total Delivery,${cols.map(c=>delivKeys.reduce((a,k)=>a+(c[k]||0),0).toFixed(2)).join(',')}\n`;
+    s += `Total Sales,${cols.map(c=>c.total.toFixed(2)).join(',')}\n\n`;
+    return s;
+  };
+
+  let csv = `TK Sales Summary,${reportDate}\n\n`;
+  csv += writeRegular(barOutlets,    'BAR · TK Kopitiam');
+  csv += writeRegular(foodieOutlets, 'FOODIE · TK Malaysia');
+  csv += writeCard(cardCols);
+
+  // Ranking
+  const totals = {};
+  [...barOutlets,...foodieOutlets].forEach(o=>{
+    const t=outletTotal(o); if(t<=0) return;
+    let key=o.name;
+    if(/daily dine/i.test(key))        key='Setapak';
+    else if(/foodie kepong/i.test(key)) key='Kepong';
+    totals[key]=(totals[key]||0)+t;
+  });
+  cardCols.forEach(c=>{ if(c.total>0)totals[c.name]=(totals[c.name]||0)+c.total; });
+  const ranked = Object.entries(totals).sort((a,b)=>b[1]-a[1]);
+  csv += 'SALES RANKING\nRank,Outlet,Sales\n';
+  ranked.forEach(([name,val],i)=>{ csv += `${i+1},"${name}",${val.toFixed(2)}\n`; });
+  csv += `,,${ranked.reduce((a,[,v])=>a+v,0).toFixed(2)}\n`;
+
+  const blob = new Blob([csv],{type:'text/csv'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `TK_Sales_${(reportDate||'').replace(/\//g,'-')}.csv`;
+  a.click();
+}
+</script>
+</body>
+</html>
