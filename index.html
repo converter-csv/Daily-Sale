@@ -176,6 +176,7 @@
   /* ── PRINT STYLES ─────────────────────────────────────────── */
   @media print {
     @page { size: A3 landscape; margin: 10mm 8mm; }
+    * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
     body { background:#fff !important; color:#000 !important; font-family: Arial, sans-serif; font-size: 7.5pt; }
     .header, .upload-zone, .status-bar, .actions, .btn-convert { display:none !important; }
     .output-section { padding: 0 !important; margin: 0 !important; max-width:none !important; }
@@ -188,7 +189,7 @@
     .p-table th { background: #f0f0f0; font-weight: bold; text-align:center; font-size:6.5pt; }
     .p-table tr.p-outlet th { background:#e8e8e8; font-size:6.5pt; font-weight:bold; text-align:center; border-bottom:1pt solid #999; }
     .p-table tr.p-acc td { background:#f7f7f7; font-size:6pt; text-align:center; color:#555; }
-    .p-table tr.p-sec td { background:#e4eef8; font-weight:bold; font-size:6.5pt; letter-spacing:0.5px; color:#1a4a8a; padding: 0.8mm 1.5mm; }
+    .p-table tr.p-sec td { background:#e4eef8 !important; font-weight:bold; font-size:6.5pt; letter-spacing:0.5px; color:#1a4a8a !important; padding: 0.8mm 1.5mm; border-top: 1pt solid #1a4a8a !important; border-bottom: 0.5pt solid #1a4a8a !important; }
     .p-table tr.p-data td { text-align:right; }
     .p-table tr.p-data td:first-child { text-align:left; }
     .p-table tr.p-data td.p-zero { color:#bbb; }
